@@ -78,7 +78,11 @@ class DnopsClient:
         return await self._get("/demands", project_id=project_id)
 
     async def users(self) -> list[dict]:
-        return await self._get("/users")
+        # The slim list is open to every internal role; the full one is admin-only.
+        try:
+            return await self._get("/users/assignable")
+        except DnopsError:
+            return await self._get("/users")
 
     async def create_activity(self, payload: dict) -> dict:
         r = await self._http.post(f"{self.base}/activities", json=payload)
@@ -176,7 +180,7 @@ def match_owner(users: list[dict], owner: str | None, owner_email: str | None) -
     active = [u for u in users if u.get("is_active", True)]
     if owner_email:
         for u in active:
-            if u["email"].lower() == owner_email.lower():
+            if (u.get("email") or "").lower() == owner_email.lower():
                 return u
     want = _norm(owner or "")
     if not want:
