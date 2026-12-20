@@ -131,7 +131,12 @@ export default function MeetingDetailPage() {
         <Transcript meetingId={meetingId} segments={segments} live={is_live} />
       )}
       {tab === "Action items" && (
-        <ActionItemsTab meetingId={meetingId} items={action_items} onChange={load} />
+        <ActionItemsTab
+          meetingId={meetingId}
+          meetingTitle={meeting.title}
+          items={action_items}
+          onChange={load}
+        />
       )}
       {tab === "Analytics" && <AnalyticsTab intelligence={intelligence} />}
       {tab === "Ask AI" && (
@@ -526,10 +531,12 @@ function EditableTitle({
 
 function ActionItemsTab({
   meetingId,
+  meetingTitle,
   items,
   onChange,
 }: {
   meetingId: number;
+  meetingTitle: string;
   items: ActionItem[];
   onChange: () => void;
 }) {
@@ -559,6 +566,7 @@ function ActionItemsTab({
       {dnopsOpen && (
         <DnopsPush
           meetingId={meetingId}
+          meetingTitle={meetingTitle}
           itemIds={selected.length > 0 ? selected : undefined}
           onClose={() => setDnopsOpen(false)}
           onDone={(message) => {

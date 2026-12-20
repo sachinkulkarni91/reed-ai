@@ -1,48 +1,102 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type DnopsPlan } from "../lib/api";
 
 const PROJECT_LEVEL = "";
+
+type Project = { id: string; name: string; client_name: string | null };
+
+// Words too common across project names to identify one ("Loan Staff", "LS"...).
+const GENERIC = new Set([
+  "loan", "staff", "ls", "new", "old", "code", "associates", "demands", "misc",
+  "the", "and", "meeting", "sync", "call", "daily", "weekly", "live",
+]);
+
+const words = (text: string) =>
+  text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+
+/** The one project a meeting title clearly names, or null when none or several fit. */
+export function projectFromTitle(title: string, projects: Project[]): Project | null {
+  const titleText = ` ${words(title).join(" ")} `;
+  const titleWords = new Set(words(title));
+  const has = (name: string) => {
+    const phrase = words(name).join(" ");
+    return phrase !== "" && titleText.includes(` ${phrase} `);
+  };
+  const scored = projects
+    .map((project) => {
+      // The project's own name in the title outranks its client's name, which
+      // several projects can share.
+      let score = has(project.name) ? 20 : has(project.client_name ?? "") ? 10 : 0;
+      const distinctive = new Set(
+        words(`${project.name} ${project.client_name ?? ""}`).filter((w) => !GENERIC.has(w)),
+      );
+      for (const w of distinctive) if (titleWords.has(w)) score += 1;
+      return { project, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((x, y) => y.score - x.score);
+  if (scored.length === 0) return null;
+  // A title that names two clients belongs to neither; leave the choice to the user.
+  const clients = new Set(scored.map((entry) => entry.project.client_name ?? entry.project.name));
+  if (clients.size > 1) return null;
+  if (scored.length > 1 && scored[0].score === scored[1].score) return null;
+  return scored[0].project;
+}
 
 /** Sort a meeting's open action items onto the DNOPs Action Board: each one
  * under a demand or as a project-level action, reviewed before anything is created. */
 export default function DnopsPush({
   meetingId,
+  meetingTitle,
   itemIds,
   onDone,
   onClose,
 }: {
   meetingId: number;
+  meetingTitle: string;
   itemIds?: number[];
   onDone: (message: string) => void;
   onClose: () => void;
 }) {
-  const [projects, setProjects] = useState<
-    { id: string; name: string; client_name: string | null }[]
-  >([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState("");
+  const [pickedBy, setPickedBy] = useState<"title" | "last" | "">("");
+  const [loaded, setLoaded] = useState(false);
   const [plan, setPlan] = useState<DnopsPlan | null>(null);
   const [choice, setChoice] = useState<Record<number, string>>({});
   const [skip, setSkip] = useState<number[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const latestSort = useRef(0);
 
   useEffect(() => {
     api
       .dnopsProjects()
       .then((list) => {
         setProjects(list);
+        const named = projectFromTitle(meetingTitle, list);
         const last = safeGet("notely.dnopsProject");
-        if (last && list.some((p) => p.id === last)) setProject(last);
+        if (named) {
+          setProject(named.id);
+          setPickedBy("title");
+        } else if (last && list.some((p) => p.id === last)) {
+          setProject(last);
+          setPickedBy("last");
+        }
       })
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError((err as Error).message))
+      .finally(() => setLoaded(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sort = async () => {
+  const sort = async (projectId: string) => {
+    const run = ++latestSort.current;
     setBusy("Sorting…");
     setError("");
     setPlan(null);
     try {
-      const result = await api.dnopsPlan(meetingId, project, itemIds);
+      const result = await api.dnopsPlan(meetingId, projectId, itemIds);
+      if (run !== latestSort.current) return; // the project changed meanwhile
       setPlan(result);
       setChoice(
         Object.fromEntries(
@@ -50,13 +104,19 @@ export default function DnopsPush({
         ),
       );
       setSkip([]);
-      safeSet("notely.dnopsProject", project);
+      safeSet("notely.dnopsProject", projectId);
     } catch (err) {
-      setError((err as Error).message);
+      if (run === latestSort.current) setError((err as Error).message);
     } finally {
-      setBusy("");
+      if (run === latestSort.current) setBusy("");
     }
   };
+
+  // Sorting starts as soon as a project is chosen, by the title, by last use or by hand.
+  useEffect(() => {
+    if (project) sort(project);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project]);
 
   const send = async () => {
     if (!plan) return;
@@ -97,6 +157,7 @@ export default function DnopsPush({
           value={project}
           onChange={(e) => {
             setProject(e.target.value);
+            setPickedBy("");
             setPlan(null);
           }}
         >
@@ -110,9 +171,9 @@ export default function DnopsPush({
         <button
           className="btn-ghost"
           disabled={!project || !!busy}
-          onClick={sort}
+          onClick={() => sort(project)}
         >
-          {busy === "Sorting…" ? busy : plan ? "Sort again" : "Sort items"}
+          Sort again
         </button>
         <button
           className="ml-auto text-xs text-slate-500 hover:text-slate-300"
@@ -121,6 +182,23 @@ export default function DnopsPush({
           Close
         </button>
       </div>
+
+      <p className="mt-2 text-xs text-slate-500">
+        {!loaded
+          ? "Loading your DNOPs projects…"
+          : !project
+            ? "Choose the project these action items belong to. Sorting starts as soon as you pick one."
+            : pickedBy === "title"
+              ? "Project picked from the meeting title. Change it above if it's wrong."
+              : pickedBy === "last"
+                ? "Using the project you pushed to last time. Change it above if it's wrong."
+                : ""}
+      </p>
+      {busy === "Sorting…" && (
+        <p className="mt-2 text-sm text-slate-300">
+          Sorting the action items into demands and project-level… this takes about 15 seconds.
+        </p>
+      )}
 
       {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
 
