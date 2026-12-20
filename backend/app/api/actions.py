@@ -99,3 +99,50 @@ async def push(payload: PushRequest):
         raise HTTPException(400, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+class DnopsPlanRequest(BaseModel):
+    meeting_id: int
+    project_id: str
+    item_ids: list[int] | None = None
+
+
+class DnopsAssignment(BaseModel):
+    item_id: int
+    demand_id: str | None = None  # None = project-level
+
+
+class DnopsPushRequest(BaseModel):
+    meeting_id: int
+    project_id: str
+    assignments: list[DnopsAssignment]
+
+
+@router.post("/dnops/plan")
+async def dnops_plan(payload: DnopsPlanRequest):
+    """Propose a demand (or project-level) for each open action item. Creates nothing."""
+    from ..services import dnops
+
+    try:
+        return await dnops.plan(payload.meeting_id, payload.project_id, payload.item_ids)
+    except dnops.DnopsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/dnops/push")
+async def dnops_push(payload: DnopsPushRequest):
+    """Create DNOPs Action Board activities. Already-pushed items are skipped."""
+    from ..services import dnops
+
+    try:
+        return await dnops.push(
+            payload.meeting_id,
+            payload.project_id,
+            {a.item_id: a.demand_id for a in payload.assignments},
+        )
+    except dnops.DnopsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc

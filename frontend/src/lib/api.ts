@@ -59,6 +59,19 @@ export interface ActionItem {
   push_error: string | null;
 }
 
+export interface DnopsPlan {
+  demands: { id: string; code: string; role: string }[];
+  items: {
+    item_id: number;
+    title: string;
+    demand_id: string | null;
+    reason: string;
+    owner: string | null;
+    owner_matched: string | null;
+    owner_fallback: string | null;
+  }[];
+}
+
 export interface SpeakerStats {
   speaker: string;
   talk_time_s: number;
@@ -203,6 +216,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ meeting_id, item_ids, list_id }),
     }),
+
+  dnopsProjects: () =>
+    request<{ id: string; name: string; client_name: string | null }[]>(
+      "/api/integrations/dnops/projects"
+    ),
+  dnopsPlan: (meeting_id: number, project_id: string, item_ids?: number[]) =>
+    request<DnopsPlan>("/api/action-items/dnops/plan", {
+      method: "POST",
+      body: JSON.stringify({ meeting_id, project_id, item_ids }),
+    }),
+  dnopsPush: (
+    meeting_id: number,
+    project_id: string,
+    assignments: { item_id: number; demand_id: string | null }[]
+  ) =>
+    request<{ pushed: number; total: number; demand_level: number; project_level: number }>(
+      "/api/action-items/dnops/push",
+      { method: "POST", body: JSON.stringify({ meeting_id, project_id, assignments }) }
+    ),
 
   integrations: () => request<any>("/api/integrations/status"),
   speakers: () => request<VoiceProfile[]>("/api/integrations/speakers"),

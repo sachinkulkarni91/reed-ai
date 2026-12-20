@@ -50,6 +50,12 @@ def status():
             "list_id": settings.trello_list_id,
             "auto_push": settings.trello_auto_push,
         },
+        "dnops": {
+            "configured": bool(
+                settings.dnops_api_url and settings.dnops_email and settings.dnops_password
+            ),
+            "api_url": settings.dnops_api_url,
+        },
         "bot": {
             "display_name": settings.bot_display_name,
             "headless": settings.bot_headless,
@@ -124,3 +130,20 @@ async def test_connection():
         }
     except TrelloError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/dnops/projects")
+async def dnops_projects():
+    """Projects the configured DNOPs account can see, for the push picker."""
+    from ..services.dnops import DnopsClient, DnopsError
+
+    try:
+        async with DnopsClient() as client:
+            projects = await client.projects()
+    except DnopsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return [
+        {"id": p["id"], "name": p["name"], "client_name": p.get("client_name")}
+        for p in projects
+        if p.get("is_active", True)
+    ]

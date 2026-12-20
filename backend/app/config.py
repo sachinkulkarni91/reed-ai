@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     trello_list_id: str = ""
     trello_auto_push: bool = False
 
+    # DNOPs Action Board: action items become board activities, filed under a
+    # demand or as project-level. The account needs the project_manager role.
+    dnops_api_url: str = ""   # e.g. https://dnops-api-6pn2.onrender.com
+    dnops_web_url: str = ""   # e.g. https://dnops-web-6pn2.onrender.com (for links)
+    dnops_email: str = ""
+    dnops_password: str = ""
+
     # Bot
     bot_display_name: str = "KPMG Notely"
     bot_headless: bool = True

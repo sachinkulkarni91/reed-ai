@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AskAI from "../components/AskAI";
+import DnopsPush from "../components/DnopsPush";
 import {
   Empty,
   Page,
@@ -466,6 +467,7 @@ function ActionItemsTab({
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
+  const [dnopsOpen, setDnopsOpen] = useState(false);
 
   const pushable = items.filter((i) => !i.external_id && i.status !== "dismissed");
 
@@ -500,9 +502,30 @@ function ActionItemsTab({
             Push {selected.length} selected
           </button>
         )}
+        <button
+          className="btn-ghost"
+          disabled={pushable.length === 0}
+          onClick={() => setDnopsOpen((open) => !open)}
+        >
+          {selected.length > 0 ? `Send ${selected.length} selected to DNOPs` : `Send ${pushable.length} to DNOPs`}
+        </button>
         {result && <span className="text-sm text-emerald-400">{result}</span>}
         {error && <span className="text-sm text-red-400">{error}</span>}
       </div>
+
+      {dnopsOpen && (
+        <DnopsPush
+          meetingId={meetingId}
+          itemIds={selected.length > 0 ? selected : undefined}
+          onClose={() => setDnopsOpen(false)}
+          onDone={(message) => {
+            setDnopsOpen(false);
+            setResult(message);
+            setSelected([]);
+            onChange();
+          }}
+        />
+      )}
 
       <div className="space-y-3">
         {items.map((item) => (
@@ -643,7 +666,7 @@ export function ActionRow({
               target="_blank"
               rel="noreferrer"
             >
-              On Trello ↗
+              {item.external_id?.startsWith("dnops:") ? "On DNOPs ↗" : "On Trello ↗"}
             </a>
           ) : (
             <span className="text-[11px] uppercase tracking-wide text-slate-600">{item.status}</span>
