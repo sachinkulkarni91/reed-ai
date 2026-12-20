@@ -555,8 +555,8 @@ function ActionItemsTab({
       <div className="flex flex-wrap items-center gap-3">
         <button
           className="btn-primary"
-          disabled={pushable.length === 0}
-          onClick={() => setDnopsOpen((open) => !open)}
+          disabled={pushable.length === 0 || dnopsOpen}
+          onClick={() => setDnopsOpen(true)}
         >
           {selected.length > 0 ? `Push ${selected.length} selected to DNOPs` : `Push ${pushable.length} to DNOPs`}
         </button>

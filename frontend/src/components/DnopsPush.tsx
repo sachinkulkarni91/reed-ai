@@ -112,11 +112,18 @@ export default function DnopsPush({
     }
   };
 
-  // Sorting starts as soon as a project is chosen, by the title, by last use or by hand.
+  // Sorting starts as soon as a project is chosen (by the title, by last use or
+  // by hand) and again when the ticked items change.
+  const itemKey = (itemIds ?? []).join(",");
   useEffect(() => {
     if (project) sort(project);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project]);
+  }, [project, itemKey]);
+
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, []);
 
   const send = async () => {
     if (!plan) return;
@@ -147,7 +154,7 @@ export default function DnopsPush({
     : [];
 
   return (
-    <div className="rounded-xl border border-ink-700 bg-ink-900/60 p-4">
+    <div ref={panel} className="rounded-xl border border-sky-700/60 bg-ink-900/60 p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-white">
           Send to DNOPs Action Board
