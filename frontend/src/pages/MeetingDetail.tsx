@@ -53,7 +53,7 @@ export default function MeetingDetailPage() {
 
   return (
     <Page
-      title={meeting.title}
+      title={<EditableTitle meetingId={meetingId} title={meeting.title} onSaved={load} />}
       subtitle={`${when(meeting.started_at ?? meeting.created_at)} · ${clock(
         meeting.duration_seconds
       )} · ${meeting.platform.replace("_", " ")}`}
@@ -451,6 +451,76 @@ function Transcript({
         </div>
       )}
     </div>
+  );
+}
+
+function EditableTitle({
+  meetingId,
+  title,
+  onSaved,
+}: {
+  meetingId: number;
+  title: string;
+  onSaved: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(title);
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    const next = draft.trim();
+    if (!next || next === title) {
+      setEditing(false);
+      return;
+    }
+    try {
+      await api.renameMeeting(meetingId, next);
+      setEditing(false);
+      setError("");
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        className="group flex items-center gap-2 text-left"
+        title="Rename meeting"
+        onClick={() => {
+          setDraft(title);
+          setEditing(true);
+        }}
+      >
+        <span>{title}</span>
+        <span className="text-sm font-normal text-slate-600 group-hover:text-slate-300">✎ Rename</span>
+      </button>
+    );
+  }
+
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <input
+        autoFocus
+        className="input w-80 max-w-full text-lg"
+        value={draft}
+        maxLength={200}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") setEditing(false);
+        }}
+      />
+      <button type="button" className="btn-primary text-sm" onClick={save}>
+        Save
+      </button>
+      <button type="button" className="btn-ghost text-sm" onClick={() => setEditing(false)}>
+        Cancel
+      </button>
+      {error && <span className="text-sm font-normal text-red-400">{error}</span>}
+    </span>
   );
 }
 

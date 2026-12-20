@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from ..bot.manager import registry
@@ -88,6 +88,24 @@ def create_meeting(payload: MeetingCreate, session: Session = Depends(get_sessio
     session.commit()
     session.refresh(meeting)
     return meeting
+
+
+class MeetingRename(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+@router.patch("/{meeting_id}")
+def rename_meeting(meeting_id: int, payload: MeetingRename, session: Session = Depends(get_session)):
+    meeting = session.get(Meeting, meeting_id)
+    if meeting is None:
+        raise HTTPException(404, "Meeting not found")
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(422, "Title cannot be blank")
+    meeting.title = title
+    session.add(meeting)
+    session.commit()
+    return {"id": meeting.id, "title": meeting.title}
 
 
 @router.get("/{meeting_id}")

@@ -30,7 +30,7 @@ export function Page({
   actions,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   actions?: ReactNode;
   children: ReactNode;

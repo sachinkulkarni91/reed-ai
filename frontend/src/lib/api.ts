@@ -158,6 +158,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   meetings: () => request<MeetingSummary[]>("/api/meetings"),
   meeting: (id: number) => request<MeetingDetail>(`/api/meetings/${id}`),
+  renameMeeting: (id: number, title: string) =>
+    request<{ id: number; title: string }>(`/api/meetings/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    }),
   deleteMeeting: (id: number) => request<void>(`/api/meetings/${id}`, { method: "DELETE" }),
   clearAllMeetings: () =>
     request<{ deleted: number; files_removed: number; skipped_live: number[] }>("/api/meetings", {
