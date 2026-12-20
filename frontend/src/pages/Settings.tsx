@@ -4,10 +4,6 @@ import { Page } from "../components/ui";
 
 export default function Settings() {
   const [status, setStatus] = useState<any>(null);
-  const [boards, setBoards] = useState<any[]>([]);
-  const [lists, setLists] = useState<any[]>([]);
-  const [board, setBoard] = useState("");
-  const [test, setTest] = useState("");
   const [error, setError] = useState("");
   const [clearMsg, setClearMsg] = useState("");
 
@@ -30,31 +26,6 @@ export default function Settings() {
   useEffect(() => {
     api.integrations().then(setStatus).catch((err) => setError(err.message));
   }, []);
-
-  const loadBoards = async () => {
-    setError("");
-    try {
-      setBoards(await api.trelloBoards());
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  };
-
-  const chooseBoard = async (id: string) => {
-    setBoard(id);
-    setLists(id ? await api.trelloLists(id) : []);
-  };
-
-  const runTest = async () => {
-    setTest("");
-    setError("");
-    try {
-      const result = await api.trelloTest();
-      setTest(`Connected. Board ${result.board_id}, members: ${result.members.join(", ") || "none"}`);
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  };
 
   return (
     <Page title="Settings" subtitle="Configured through backend/.env — this screen verifies it.">
@@ -96,64 +67,24 @@ export default function Settings() {
             ]}
           />
           <Section
-            title="Trello"
-            ok={status.trello.configured}
-            rows={[
-              ["List ID", status.trello.list_id || "not set"],
-              ["Auto-push", String(status.trello.auto_push)],
-            ]}
+            title="DNOPs Action Board"
+            ok={status.dnops?.configured}
+            rows={[["API", status.dnops?.api_url || "not set"]]}
             note={
-              status.trello.configured
-                ? ""
-                : "Set TRELLO_API_KEY and TRELLO_TOKEN from https://trello.com/power-ups/admin"
+              status.dnops?.configured
+                ? "Action items are pushed from each meeting's Action items tab."
+                : "Set DNOPS_API_URL, DNOPS_WEB_URL, DNOPS_EMAIL and DNOPS_PASSWORD."
             }
           />
         </div>
       )}
 
-      <div className="card mt-5">
-        <h2 className="mb-3 text-sm font-semibold text-white">Find your Trello list ID</h2>
-        <p className="mb-4 text-sm text-slate-400">
-          Pick a board and list below, then copy the ID into <code>TRELLO_LIST_ID</code> in
-          <code> backend/.env</code> and restart the API.
-        </p>
-        <div className="flex flex-wrap items-end gap-3">
-          <button className="btn-ghost" onClick={loadBoards}>
-            Load boards
-          </button>
-          {boards.length > 0 && (
-            <select className="input max-w-xs" value={board} onChange={(e) => chooseBoard(e.target.value)}>
-              <option value="">Choose a board…</option>
-              {boards.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <button className="btn-ghost" onClick={runTest}>
-            Test configured list
-          </button>
-        </div>
-        {test && <p className="mt-3 text-sm text-emerald-400">{test}</p>}
-        {lists.length > 0 && (
-          <ul className="mt-4 space-y-1.5 text-sm">
-            {lists.map((l) => (
-              <li key={l.id} className="flex items-center justify-between rounded-lg bg-ink-950 px-3 py-2">
-                <span className="text-slate-300">{l.name}</span>
-                <code className="text-xs text-slate-500">{l.id}</code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
       <div className="card mt-5 border-red-900/50">
         <h2 className="mb-2 text-sm font-semibold text-red-300">Danger zone</h2>
         <p className="mb-4 text-sm text-slate-400">
           Permanently removes every meeting, transcript, analysis, action item, Ask-AI history and
-          recording file. Live meetings are skipped. Action items already pushed to Trello stay on
-          Trello.
+          recording file. Live meetings are skipped. Action items already pushed to DNOPs stay on
+          the DNOPs board.
         </p>
         <button
           className="btn border border-red-900/60 text-red-300 hover:bg-red-950/40"

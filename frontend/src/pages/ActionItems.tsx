@@ -9,8 +9,6 @@ type Filter = (typeof FILTERS)[number];
 export default function ActionItems() {
   const [items, setItems] = useState<ActionItem[]>([]);
   const [filter, setFilter] = useState<Filter>("Open");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -37,39 +35,10 @@ export default function ActionItems() {
     [items, filter]
   );
 
-  /** Push everything outstanding, one meeting at a time. */
-  const pushAll = async () => {
-    setBusy(true);
-    setMessage("");
-    setError("");
-    const meetingIds = [...new Set(items.filter((i) => !i.external_id).map((i) => i.meeting_id))];
-    let pushed = 0;
-    const failures: string[] = [];
-    for (const meetingId of meetingIds) {
-      try {
-        const response = await api.push(meetingId);
-        pushed += response.pushed;
-      } catch (err) {
-        failures.push(`Meeting ${meetingId}: ${(err as Error).message}`);
-      }
-    }
-    setMessage(`Pushed ${pushed} item${pushed === 1 ? "" : "s"} to Trello.`);
-    if (failures.length) setError(failures.join(" · "));
-    setBusy(false);
-    load();
-  };
-
-  const outstanding = items.filter((i) => !i.external_id && i.status !== "dismissed").length;
-
   return (
     <Page
       title="Action items"
-      subtitle="Every commitment KPMG Notely heard, across all meetings."
-      actions={
-        <button className="btn-primary" disabled={busy || outstanding === 0} onClick={pushAll}>
-          {busy ? "Pushing…" : `Push all ${outstanding} to Trello`}
-        </button>
-      }
+      subtitle="Every commitment KPMG Notely heard, across all meetings. Open a meeting to push its items to DNOPs."
     >
       <div className="mb-5 flex flex-wrap items-center gap-2">
         {FILTERS.map((name) => (
@@ -85,7 +54,6 @@ export default function ActionItems() {
             {name}
           </button>
         ))}
-        {message && <span className="ml-2 text-sm text-emerald-400">{message}</span>}
         {error && <span className="ml-2 text-sm text-red-400">{error}</span>}
       </div>
 

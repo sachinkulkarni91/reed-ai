@@ -463,29 +463,11 @@ function ActionItemsTab({
   items: ActionItem[];
   onChange: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
-  const [error, setError] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
   const [dnopsOpen, setDnopsOpen] = useState(false);
 
   const pushable = items.filter((i) => !i.external_id && i.status !== "dismissed");
-
-  const push = async (ids?: number[]) => {
-    setBusy(true);
-    setError("");
-    setResult("");
-    try {
-      const response = await api.push(meetingId, ids);
-      setResult(`Pushed ${response.pushed} of ${response.total} to Trello.`);
-      setSelected([]);
-      onChange();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   if (items.length === 0) {
     return <Empty title="No action items" hint="Nothing in this meeting read as a commitment." />;
@@ -494,23 +476,14 @@ function ActionItemsTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn-primary" disabled={busy || pushable.length === 0} onClick={() => push()}>
-          {busy ? "Pushing…" : `Push ${pushable.length} to Trello`}
-        </button>
-        {selected.length > 0 && (
-          <button className="btn-ghost" disabled={busy} onClick={() => push(selected)}>
-            Push {selected.length} selected
-          </button>
-        )}
         <button
-          className="btn-ghost"
+          className="btn-primary"
           disabled={pushable.length === 0}
           onClick={() => setDnopsOpen((open) => !open)}
         >
-          {selected.length > 0 ? `Send ${selected.length} selected to DNOPs` : `Send ${pushable.length} to DNOPs`}
+          {selected.length > 0 ? `Push ${selected.length} selected to DNOPs` : `Push ${pushable.length} to DNOPs`}
         </button>
         {result && <span className="text-sm text-emerald-400">{result}</span>}
-        {error && <span className="text-sm text-red-400">{error}</span>}
       </div>
 
       {dnopsOpen && (
