@@ -61,6 +61,7 @@ export interface ActionItem {
 
 export interface DnopsPlan {
   demands: { id: string; code: string; role: string }[];
+  users: { id: string; name: string }[];
   items: {
     item_id: number;
     title: string;
@@ -69,6 +70,9 @@ export interface DnopsPlan {
     owner: string | null;
     owner_matched: string | null;
     owner_fallback: string | null;
+    owner_user_id: string;
+    priority: string;
+    due_date: string | null;
   }[];
 }
 
@@ -234,7 +238,13 @@ export const api = {
   dnopsPush: (
     meeting_id: number,
     project_id: string,
-    assignments: { item_id: number; demand_id: string | null }[]
+    assignments: {
+      item_id: number;
+      demand_id: string | null;
+      owner_user_id?: string;
+      priority?: string;
+      due_date?: string;
+    }[]
   ) =>
     request<{ pushed: number; total: number; demand_level: number; project_level: number }>(
       "/api/action-items/dnops/push",

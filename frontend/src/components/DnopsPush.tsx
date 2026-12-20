@@ -7,15 +7,36 @@ type Project = { id: string; name: string; client_name: string | null };
 
 // Words too common across project names to identify one ("Loan Staff", "LS"...).
 const GENERIC = new Set([
-  "loan", "staff", "ls", "new", "old", "code", "associates", "demands", "misc",
-  "the", "and", "meeting", "sync", "call", "daily", "weekly", "live",
+  "loan",
+  "staff",
+  "ls",
+  "new",
+  "old",
+  "code",
+  "associates",
+  "demands",
+  "misc",
+  "the",
+  "and",
+  "meeting",
+  "sync",
+  "call",
+  "daily",
+  "weekly",
+  "live",
 ]);
 
 const words = (text: string) =>
-  text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+  text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 1);
 
 /** The one project a meeting title clearly names, or null when none or several fit. */
-export function projectFromTitle(title: string, projects: Project[]): Project | null {
+export function projectFromTitle(
+  title: string,
+  projects: Project[],
+): Project | null {
   const titleText = ` ${words(title).join(" ")} `;
   const titleWords = new Set(words(title));
   const has = (name: string) => {
@@ -26,9 +47,15 @@ export function projectFromTitle(title: string, projects: Project[]): Project | 
     .map((project) => {
       // The project's own name in the title outranks its client's name, which
       // several projects can share.
-      let score = has(project.name) ? 20 : has(project.client_name ?? "") ? 10 : 0;
+      let score = has(project.name)
+        ? 20
+        : has(project.client_name ?? "")
+          ? 10
+          : 0;
       const distinctive = new Set(
-        words(`${project.name} ${project.client_name ?? ""}`).filter((w) => !GENERIC.has(w)),
+        words(`${project.name} ${project.client_name ?? ""}`).filter(
+          (w) => !GENERIC.has(w),
+        ),
       );
       for (const w of distinctive) if (titleWords.has(w)) score += 1;
       return { project, score };
@@ -37,7 +64,9 @@ export function projectFromTitle(title: string, projects: Project[]): Project | 
     .sort((x, y) => y.score - x.score);
   if (scored.length === 0) return null;
   // A title that names two clients belongs to neither; leave the choice to the user.
-  const clients = new Set(scored.map((entry) => entry.project.client_name ?? entry.project.name));
+  const clients = new Set(
+    scored.map((entry) => entry.project.client_name ?? entry.project.name),
+  );
   if (clients.size > 1) return null;
   if (scored.length > 1 && scored[0].score === scored[1].score) return null;
   return scored[0].project;
@@ -64,6 +93,13 @@ export default function DnopsPush({
   const [loaded, setLoaded] = useState(false);
   const [plan, setPlan] = useState<DnopsPlan | null>(null);
   const [choice, setChoice] = useState<Record<number, string>>({});
+  const [fields, setFields] = useState<
+    Record<number, { owner: string; priority: string; due: string }>
+  >({});
+  const setField = (
+    id: number,
+    patch: Partial<{ owner: string; priority: string; due: string }>,
+  ) => setFields((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
   const [skip, setSkip] = useState<number[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -103,6 +139,18 @@ export default function DnopsPush({
           result.items.map((i) => [i.item_id, i.demand_id ?? PROJECT_LEVEL]),
         ),
       );
+      setFields(
+        Object.fromEntries(
+          result.items.map((i) => [
+            i.item_id,
+            {
+              owner: i.owner_user_id,
+              priority: i.priority,
+              due: i.due_date ?? "",
+            },
+          ]),
+        ),
+      );
       setSkip([]);
       safeSet("notely.dnopsProject", projectId);
     } catch (err) {
@@ -135,6 +183,9 @@ export default function DnopsPush({
         .map((i) => ({
           item_id: i.item_id,
           demand_id: choice[i.item_id] || null,
+          owner_user_id: fields[i.item_id]?.owner,
+          priority: fields[i.item_id]?.priority,
+          due_date: fields[i.item_id]?.due ?? "",
         }));
       const r = await api.dnopsPush(meetingId, project, assignments);
       const failed = r.total - r.pushed;
@@ -154,7 +205,10 @@ export default function DnopsPush({
     : [];
 
   return (
-    <div ref={panel} className="rounded-xl border border-sky-700/60 bg-ink-900/60 p-4">
+    <div
+      ref={panel}
+      className="rounded-xl border border-sky-700/60 bg-ink-900/60 p-4"
+    >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-white">
           Send to DNOPs Action Board
@@ -203,7 +257,8 @@ export default function DnopsPush({
       </p>
       {busy === "Sorting…" && (
         <p className="mt-2 text-sm text-slate-300">
-          Sorting the action items into demands and project-level… this takes about 15 seconds.
+          Sorting the action items into demands and project-level… this takes
+          about 15 seconds.
         </p>
       )}
 
@@ -218,8 +273,8 @@ export default function DnopsPush({
       {plan && plan.items.length > 0 && (
         <>
           <p className="mt-3 text-xs text-slate-500">
-            Check where each item will go. Change the dropdown to move it, or
-            untick it to leave it out.
+            Check each item before it's added: where it goes, who owns it, its
+            priority and its due date. Untick an item to leave it out.
           </p>
           <div className="mt-2 space-y-2">
             {plan.items.map((item) => {
@@ -247,25 +302,22 @@ export default function DnopsPush({
                       <div className="mt-0.5 text-xs text-slate-500">
                         {item.reason}
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-500">
-                        Owner:{" "}
-                        {item.owner_matched ? (
-                          <span className="text-slate-300">
-                            {item.owner_matched}
-                          </span>
-                        ) : (
-                          <span className="text-amber-400">
-                            {item.owner
-                              ? `"${item.owner}" is not a DNOPs user`
-                              : "none named"}{" "}
-                            — will be assigned to {item.owner_fallback}
-                          </span>
-                        )}
-                      </div>
+                      {!item.owner_matched && (
+                        <div className="mt-0.5 text-xs text-amber-400">
+                          {item.owner
+                            ? `"${item.owner}" is not a DNOPs user`
+                            : "No owner was named in the meeting"}{" "}
+                          — set to {item.owner_fallback}; change it below if
+                          needed.
+                        </div>
+                      )}
                     </div>
-                    <div className="w-64 shrink-0">
+                  </div>
+                  <div className="mt-3 grid gap-3 pl-7 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="block text-[11px] uppercase tracking-wide text-slate-500">
+                      Goes under
                       <select
-                        className="input"
+                        className="input mt-1 normal-case"
                         disabled={skipped}
                         value={choice[item.item_id] ?? PROJECT_LEVEL}
                         onChange={(e) =>
@@ -284,7 +336,52 @@ export default function DnopsPush({
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </label>
+                    <label className="block text-[11px] uppercase tracking-wide text-slate-500">
+                      Owner
+                      <select
+                        className="input mt-1 normal-case"
+                        disabled={skipped}
+                        value={fields[item.item_id]?.owner ?? ""}
+                        onChange={(e) =>
+                          setField(item.item_id, { owner: e.target.value })
+                        }
+                      >
+                        {plan.users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-[11px] uppercase tracking-wide text-slate-500">
+                      Priority
+                      <select
+                        className="input mt-1 normal-case"
+                        disabled={skipped}
+                        value={fields[item.item_id]?.priority ?? "medium"}
+                        onChange={(e) =>
+                          setField(item.item_id, { priority: e.target.value })
+                        }
+                      >
+                        <option value="critical">Critical</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                      </select>
+                    </label>
+                    <label className="block text-[11px] uppercase tracking-wide text-slate-500">
+                      Due date
+                      <input
+                        type="date"
+                        className="input mt-1"
+                        disabled={skipped}
+                        value={fields[item.item_id]?.due ?? ""}
+                        onChange={(e) =>
+                          setField(item.item_id, { due: e.target.value })
+                        }
+                      />
+                    </label>
                   </div>
                 </div>
               );

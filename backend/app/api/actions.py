@@ -110,6 +110,9 @@ class DnopsPlanRequest(BaseModel):
 class DnopsAssignment(BaseModel):
     item_id: int
     demand_id: str | None = None  # None = project-level
+    owner_user_id: str | None = None
+    priority: str | None = None
+    due_date: str | None = None  # ISO date; "" clears a detected date
 
 
 class DnopsPushRequest(BaseModel):
@@ -140,7 +143,7 @@ async def dnops_push(payload: DnopsPushRequest):
         return await dnops.push(
             payload.meeting_id,
             payload.project_id,
-            {a.item_id: a.demand_id for a in payload.assignments},
+            {a.item_id: a.model_dump(exclude={"item_id"}, exclude_unset=True) for a in payload.assignments},
         )
     except dnops.DnopsError as exc:
         raise HTTPException(400, str(exc)) from exc

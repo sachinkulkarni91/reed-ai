@@ -230,11 +230,25 @@ async def plan(meeting_id: int, project_id: str, item_ids: list[int] | None = No
             "owner": i.owner,
             "owner_matched": owner["name"] if owner else None,
             "owner_fallback": None if owner else me["name"],
+            "owner_user_id": (owner or me)["id"],
+            "priority": i.priority if i.priority in PRIORITIES else "medium",
+            "due_date": _iso_date(i.due_date),
         })
+    people = sorted(
+        ({"id": u["id"], "name": u["name"]} for u in users if u.get("is_active", True)),
+        key=lambda u: u["name"].lower(),
+    )
+    if not any(u["id"] == me["id"] for u in people):
+        people.append({"id": me["id"], "name": me["name"]})
     return {
         "demands": [{"id": d["id"], "code": d["code"], "role": d["role"]} for d in open_demands],
+        "users": people,
         "items": rows,
     }
+
+
+def _iso_date(value: str | None) -> Optional[str]:
+    return value if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value or "") else None
 
 
 def _description(item: ActionItem, meeting: Meeting, owner_unmatched: bool) -> str:
@@ -249,9 +263,10 @@ def _description(item: ActionItem, meeting: Meeting, owner_unmatched: bool) -> s
     return "\n\n".join(parts)
 
 
-async def push(meeting_id: int, project_id: str, assignments: dict[int, Optional[str]]) -> dict:
+async def push(meeting_id: int, project_id: str, assignments: dict[int, dict]) -> dict:
     """Create one DNOPs activity per assigned item. ``assignments`` maps
-    action-item id -> demand id, or None for project-level."""
+    action-item id -> the reviewed choices: ``demand_id`` (None = project-level)
+    and optional ``owner_user_id`` / ``priority`` / ``due_date`` overrides."""
     board_url = (settings.dnops_web_url.rstrip("/") + "/pm/scrum") if settings.dnops_web_url else None
     results = []
     async with DnopsClient() as client:
@@ -261,15 +276,20 @@ async def push(meeting_id: int, project_id: str, assignments: dict[int, Optional
             if meeting is None:
                 raise ValueError(f"Meeting {meeting_id} not found")
             for item in _pushable(session, meeting_id, list(assignments)):
+                chosen = assignments.get(item.id) or {}
+                known = {u["id"] for u in users} | {client.me["id"]}
+                picked_owner = chosen.get("owner_user_id") if chosen.get("owner_user_id") in known else None
                 owner = match_owner(users, item.owner, item.owner_email)
+                priority = chosen.get("priority") or item.priority
+                due = chosen["due_date"] if "due_date" in chosen else item.due_date
                 payload = {
                     "project_id": project_id,
-                    "demand_id": assignments.get(item.id),
+                    "demand_id": chosen.get("demand_id"),
                     "title": item.title[:255] if len(item.title) >= 2 else f"{item.title} -",
-                    "description": _description(item, meeting, owner is None),
-                    "priority": item.priority if item.priority in PRIORITIES else "medium",
-                    "owner_user_id": (owner or client.me)["id"],
-                    "due_date": item.due_date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", item.due_date or "") else None,
+                    "description": _description(item, meeting, picked_owner is None and owner is None),
+                    "priority": priority if priority in PRIORITIES else "medium",
+                    "owner_user_id": picked_owner or (owner or client.me)["id"],
+                    "due_date": _iso_date(due),
                 }
                 try:
                     activity = await client.create_activity(payload)
