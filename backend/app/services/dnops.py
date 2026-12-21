@@ -169,6 +169,86 @@ async def _classify(items: list[ActionItem], demands: list[dict]) -> dict[int, t
     return out
 
 
+# -- choosing the project ---------------------------------------------------- #
+class ProjectChoice(BaseModel):
+    project_number: Optional[int] = Field(
+        default=None,
+        description="Number of the one project these action items belong to, "
+        "or null when no project clearly fits or several fit equally.",
+    )
+    reason: str = Field(description="One short sentence naming the evidence used.")
+
+
+PROJECT_PROMPT = (
+    "Pick the staffing project a meeting's action items belong on.\n"
+    "Each project is one client engagement with its own open demands (roles being "
+    "hired for). Decide from the evidence in the action items themselves: the "
+    "client or project named, the roles and skills discussed, the people and "
+    "candidates mentioned, and how they line up with a project's demands. The "
+    "meeting title and summary are supporting evidence.\n"
+    "Choose a project only when the evidence clearly points to it. If the items "
+    "span several clients, or nothing ties them to a project, return null - a "
+    "person will choose.\n"
+    "Keep the reason to one plain sentence and refer to the project by its name, "
+    "never by its number.\n\n"
+)
+
+
+async def suggest_project(meeting_id: int, item_ids: list[int] | None = None) -> dict:
+    """The DNOPs project this meeting's action items most plausibly belong to."""
+    import asyncio
+
+    with Session(engine) as session:
+        meeting = session.get(Meeting, meeting_id)
+        if meeting is None:
+            raise ValueError(f"Meeting {meeting_id} not found")
+        items = _pushable(session, meeting_id, item_ids)
+        title = meeting.title
+        summary = meeting.intelligence.summary if meeting.intelligence else ""
+    if not items:
+        return {"project_id": None, "reason": "No action items to go on."}
+
+    async with DnopsClient() as client:
+        projects = await client.projects()
+        demand_lists = await asyncio.gather(
+            *(client.demands(p["id"]) for p in projects), return_exceptions=True
+        )
+    if not projects:
+        return {"project_id": None, "reason": "No DNOPs projects are visible to this account."}
+
+    lines = ["PROJECTS:"]
+    for n, (p, demands) in enumerate(zip(projects, demand_lists), start=1):
+        lines.append(f"{n}. {p['name']}" + (f" (client: {p['client_name']})" if p.get("client_name") else ""))
+        if isinstance(demands, list):
+            for d in demands:
+                if d.get("status") in ("closed_filled", "closed_cancelled"):
+                    continue
+                skills = ", ".join((d.get("skills") or [])[:6])
+                lines.append(f"   - {d['code']} {d['role']}" + (f" [{skills}]" if skills else ""))
+    lines += ["", f"MEETING TITLE: {title}"]
+    if summary:
+        lines += ["MEETING SUMMARY:", summary[:2500]]
+    lines += ["", "ACTION ITEMS:"]
+    for i in items:
+        lines.append(
+            f"- {i.title}"
+            + (f" - {i.description}" if i.description else "")
+            + (f" (owner: {i.owner})" if i.owner else "")
+            + (f' (said: "{i.quote}")' if i.quote else "")
+        )
+
+    from .llm import _parse
+
+    choice: ProjectChoice = await _parse(
+        [{"type": "text", "text": PROJECT_PROMPT}], "\n".join(lines), ProjectChoice, 600, "dnops-project"
+    )
+    n = choice.project_number
+    picked = projects[n - 1] if n and 1 <= n <= len(projects) else None
+    # Keep the explanation to its first sentence; the model sometimes rambles on.
+    reason = re.split(r"(?<=[.!?])\s|\}", re.sub(r"\s+", " ", choice.reason).strip(), maxsplit=1)[0][:240]
+    return {"project_id": picked["id"] if picked else None, "reason": reason}
+
+
 # -- owners ------------------------------------------------------------------ #
 def _norm(name: str) -> str:
     name = re.sub(r"\([^)]*\)", " ", name or "")

@@ -230,6 +230,11 @@ export const api = {
     request<{ id: string; name: string; client_name: string | null }[]>(
       "/api/integrations/dnops/projects"
     ),
+  dnopsSuggestProject: (meeting_id: number, item_ids?: number[]) =>
+    request<{ project_id: string | null; reason: string }>(
+      "/api/action-items/dnops/suggest-project",
+      { method: "POST", body: JSON.stringify({ meeting_id, item_ids }) }
+    ),
   dnopsPlan: (meeting_id: number, project_id: string, item_ids?: number[]) =>
     request<DnopsPlan>("/api/action-items/dnops/plan", {
       method: "POST",

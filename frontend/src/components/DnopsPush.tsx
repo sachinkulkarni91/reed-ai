@@ -89,7 +89,10 @@ export default function DnopsPush({
 }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState("");
-  const [pickedBy, setPickedBy] = useState<"title" | "last" | "">("");
+  const [pickedBy, setPickedBy] = useState<"ai" | "title" | "last" | "">("");
+  const [pickReason, setPickReason] = useState("");
+  const [picking, setPicking] = useState(false);
+  const pickedByHand = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [plan, setPlan] = useState<DnopsPlan | null>(null);
   const [choice, setChoice] = useState<Record<number, string>>({});
@@ -108,8 +111,29 @@ export default function DnopsPush({
   useEffect(() => {
     api
       .dnopsProjects()
-      .then((list) => {
+      .then(async (list) => {
         setProjects(list);
+        setLoaded(true);
+        // First choice: what the action items themselves are about.
+        setPicking(true);
+        let suggested: { project_id: string | null; reason: string } | null =
+          null;
+        try {
+          suggested = await api.dnopsSuggestProject(meetingId, itemIds);
+        } catch {
+          /* fall back to the title / last-used project below */
+        }
+        setPicking(false);
+        if (pickedByHand.current) return;
+        if (
+          suggested?.project_id &&
+          list.some((p) => p.id === suggested.project_id)
+        ) {
+          setProject(suggested.project_id);
+          setPickedBy("ai");
+          setPickReason(suggested.reason);
+          return;
+        }
         const named = projectFromTitle(meetingTitle, list);
         const last = safeGet("notely.dnopsProject");
         if (named) {
@@ -119,6 +143,7 @@ export default function DnopsPush({
           setProject(last);
           setPickedBy("last");
         }
+        if (suggested?.reason) setPickReason(suggested.reason);
       })
       .catch((err) => setError((err as Error).message))
       .finally(() => setLoaded(true));
@@ -217,6 +242,7 @@ export default function DnopsPush({
           className="input max-w-xs"
           value={project}
           onChange={(e) => {
+            pickedByHand.current = true;
             setProject(e.target.value);
             setPickedBy("");
             setPlan(null);
@@ -247,13 +273,17 @@ export default function DnopsPush({
       <p className="mt-2 text-xs text-slate-500">
         {!loaded
           ? "Loading your DNOPs projects…"
-          : !project
-            ? "Choose the project these action items belong to. Sorting starts as soon as you pick one."
-            : pickedBy === "title"
-              ? "Project picked from the meeting title. Change it above if it's wrong."
-              : pickedBy === "last"
-                ? "Using the project you pushed to last time. Change it above if it's wrong."
-                : ""}
+          : picking && !project
+            ? "Reading the action items to pick the project… you can also choose one yourself."
+            : !project
+              ? `${pickReason ? `Couldn't pick a project automatically: ${pickReason} ` : ""}Choose the project these action items belong to. Sorting starts as soon as you pick one.`
+              : pickedBy === "ai"
+                ? `Project picked from the action items: ${pickReason} Change it above if it's wrong.`
+                : pickedBy === "title"
+                  ? "Project picked from the meeting title. Change it above if it's wrong."
+                  : pickedBy === "last"
+                    ? "Using the project you pushed to last time. Change it above if it's wrong."
+                    : ""}
       </p>
       {busy === "Sorting…" && (
         <p className="mt-2 text-sm text-slate-300">

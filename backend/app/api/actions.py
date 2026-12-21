@@ -121,6 +121,24 @@ class DnopsPushRequest(BaseModel):
     assignments: list[DnopsAssignment]
 
 
+class DnopsSuggestRequest(BaseModel):
+    meeting_id: int
+    item_ids: list[int] | None = None
+
+
+@router.post("/dnops/suggest-project")
+async def dnops_suggest_project(payload: DnopsSuggestRequest):
+    """Pick the DNOPs project from what the action items are about. Creates nothing."""
+    from ..services import dnops
+
+    try:
+        return await dnops.suggest_project(payload.meeting_id, payload.item_ids)
+    except dnops.DnopsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
 @router.post("/dnops/plan")
 async def dnops_plan(payload: DnopsPlanRequest):
     """Propose a demand (or project-level) for each open action item. Creates nothing."""
